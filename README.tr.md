@@ -27,6 +27,7 @@ Demo modunda alındı (örnek veri, gerçek hesap yok). Varsayılan düzende on 
 - **Çalan şarkı:** macOS'ta Apple Music ve Spotify için şarkı bilgisi ve ⏮ ⏯ ⏭ düğmeleri (agent'ta opt-in).
 - **Gece kısma:** ekran zamanlanmış kararır, dokununca uyanır; vektör ikonlar, adlı sayfa çubuğu (`PAGEBAR=dots` ile noktalar).
 - **Ekrandan izin onayı:** Claude Code izin isteklerini ekrandan onayla ya da reddet, seçenekli sorularını cevapla (opt-in, onay için PIN).
+- **Çekirdek başına CPU çubukları, aylık takvim, rozetler ve LCARS teması** (`THEME=lcars`); yeni widget'ları düzenleyicinin kataloğundan ekle.
 - **Geçmiş grafikleri:** CPU, RAM, disk, sıcaklık ve ağ; 1 saat, 6 saat, 24 saat ya da 7 gün, yeniden başlatmada kaybolmaz.
 - **Kota hızı:** kota halkasında eşit hız işareti ve sıfırlanma tahmini; dinlenen oturumlar tek satırda toplanır, her oturumda bağlam doluluğu görünür.
 - **Sağlık özeti:** yük, disk, bellek, sıcaklık, konteyner ve makine durumu tek bakışta.

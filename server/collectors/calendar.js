@@ -3,8 +3,8 @@
 // HA_TOKEN yoksa collector hic kayit edilmez (collectors/index.js).
 const HA_URL = (process.env.HA_URL || '').replace(/\/$/, '');
 const HA_TOKEN = process.env.HA_TOKEN || '';
-const DAYS = Math.max(1, Math.min(60, Number(process.env.CALENDAR_DAYS) || 14));
-const MAX_EVENTS = 120;
+const DAYS = Math.max(1, Math.min(60, Number(process.env.CALENDAR_DAYS) || 35));
+const MAX_EVENTS = 300;
 
 const clip = (s, n) => String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
 
@@ -36,7 +36,7 @@ export default {
     const cals = await ha('/api/calendars');
     const f = (d) => new Date(d).toISOString().replace(/\.\d+Z$/, 'Z');
     const now = Date.now();
-    const q = '?start=' + encodeURIComponent(f(now - 86400000)) + '&end=' + encodeURIComponent(f(now + DAYS * 86400000));
+    const q = '?start=' + encodeURIComponent(f(now - 35 * 86400000)) + '&end=' + encodeURIComponent(f(now + DAYS * 86400000));
     const calendars = [], events = [], failed = [];
     for (const c of Array.isArray(cals) ? cals.slice(0, 8) : []) {
       const id = String(c.entity_id || '').slice(0, 60);

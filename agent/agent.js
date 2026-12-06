@@ -57,6 +57,18 @@ function cpuPct() {
   return pct;
 }
 
+// Çekirdek başına yük (%). İlk ölçümde null.
+let prevCores = null;
+function corePct() {
+  const cur = os.cpus().map((c) => { const t = c.times; return { idle: t.idle, total: t.user + t.nice + t.sys + t.idle + t.irq }; });
+  let out = null;
+  if (prevCores && prevCores.length === cur.length) {
+    out = cur.map((c, i) => { const dt = c.total - prevCores[i].total; return dt > 0 ? Math.round((1 - (c.idle - prevCores[i].idle) / dt) * 100) : 0; });
+  }
+  prevCores = cur;
+  return out;
+}
+
 // ---------- RAM ----------
 async function memory() {
   const total = os.totalmem();
@@ -284,6 +296,7 @@ async function tick() {
       os: P === 'darwin' ? 'macOS' : P === 'win32' ? 'Windows' : 'Linux',
       cores: os.cpus().length,
       cpu: cpu,
+      corePct: corePct(),
       mem: await memory(),
       disks: await disks(),
       rx: rx,

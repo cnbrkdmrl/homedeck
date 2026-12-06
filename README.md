@@ -27,6 +27,7 @@ Captured in demo mode (sample data, no real accounts). The default layout has te
 - **Now playing**: track info and ⏮ ⏯ ⏭ controls for Apple Music and Spotify on macOS (opt-in agent feature).
 - **Night dimming**: the screen dims on a schedule and wakes on touch; vector icons, named page bar (`PAGEBAR=dots` for dots).
 - **Permission approvals**: allow or deny Claude Code permission prompts, and answer its multiple-choice questions, from the display (opt-in, PIN to confirm).
+- **Per-core CPU bars, monthly calendar, achievements and an LCARS theme** (`THEME=lcars`); add the new widgets from the editor's catalog.
 - **History charts**: CPU, RAM, disk, temperature and network over 1 h, 6 h, 24 h or 7 days, kept across restarts.
 - **Quota pace**: a tick on each quota ring shows where an even pace would be, with a projection for the reset; resting sessions collapse into one line, and each session shows how full its context window is.
 - **Health summary**: one glance at load, disk, memory, temperature, containers and machines (warns before things break).

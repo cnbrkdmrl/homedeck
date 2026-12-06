@@ -8,6 +8,7 @@ import { collectors } from './collectors/index.js';
 import { createLayoutStore } from './layout-store.js';
 import { createPinGuard } from './pin-guard.js';
 import { createApprovalStore } from './approvals.js';
+import { createAchievements } from './achievements.js';
 import { createHistoryStore, METRICS, RANGES } from './history.js';
 import { createNetGuard } from './netguard.js';
 import { createSessionStore } from './sessions.js';
@@ -30,7 +31,7 @@ function parseDim(spec, level) {
   const lv = Number(level);
   return { from: hm(m[1], m[2]), to: hm(m[3], m[4]), level: Math.min(1, Math.max(0.1, Number.isFinite(lv) && level !== '' && level != null ? lv : 0.35)) };
 }
-const uiConfig = { dim: parseDim(process.env.DIM, process.env.DIM_LEVEL), pagebar: process.env.PAGEBAR === 'dots' ? 'dots' : 'names' };
+const uiConfig = { dim: parseDim(process.env.DIM, process.env.DIM_LEVEL), pagebar: process.env.PAGEBAR === 'dots' ? 'dots' : 'names', theme: ['default', 'lcars'].includes(process.env.THEME) ? process.env.THEME : 'default' };
 const TOKEN = process.env.ACCESS_TOKEN || ''; // bos ise auth yok (sadece LAN/Tailscale'de kullan)
 
 const MIME = {
@@ -129,6 +130,7 @@ function ingest(hostId, b) {
   h.os = String(b.os || '').slice(0, 20);
   h.cores = num(b.cores);
   h.cpu = num(b.cpu);
+  h.corePct = Array.isArray(b.corePct) ? b.corePct.slice(0, 64).map((v) => Math.max(0, Math.min(100, num(v)))) : null;
   h.mem = { total: num(b.mem && b.mem.total), used: num(b.mem && b.mem.used) };
   h.disks = (Array.isArray(b.disks) ? b.disks : []).slice(0, 16).map((d) => ({
     name: String(d.name || '?').slice(0, 40), total: num(d.total), used: num(d.used), usb: d.usb === true,
@@ -158,6 +160,7 @@ function ingest(hostId, b) {
   pushHist(h.hist.rx, h.rx);
   pushHist(h.hist.tx, h.tx);
   recordMachine(id, h);
+  if (achievements.note('host', id)) publishAchievements();
   publishMachines();
 }
 setInterval(() => {
@@ -215,6 +218,17 @@ function handleIngest(req, res) {
   });
 }
 
+// ---------- Rozetler (gerçek kullanımdan sayaçlar) ----------
+const achievements = createAchievements({ file: path.join(process.env.DATA_DIR || path.join(ROOT, 'data'), 'achievements.json') });
+function publishAchievements() {
+  state.achievements = { data: { badges: achievements.view() }, ts: Date.now(), stale: false, simulated: false, error: null };
+  broadcast('update', { name: 'achievements', entry: state.achievements });
+}
+setInterval(() => { if (achievements.note('day')) publishAchievements(); achievements.save(); }, 60 * 1000);
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => achievements.save());
+achievements.note('day');
+achievements.save();
+
 // ---------- AI oturumlari (Claude Code kancalari -> POST /api/session) ----------
 const sessionStore = createSessionStore();
 function publishSessions() {
@@ -236,7 +250,12 @@ function handleSession(req, res) {
     try { body = JSON.parse(chunks); } catch (e) { res.writeHead(400).end('bad json'); return; }
     const hostId = OPEN_INGEST ? body.host : AGENT_TOKENS.get(tok); // kimlik token'dan gelir
     if (!hostId) { res.writeHead(401).end('Unauthorized'); return; }
-    if (sessionStore.update(String(hostId).slice(0, 40), body)) publishSessions();
+    if (sessionStore.update(String(hostId).slice(0, 40), body)) {
+      publishSessions();
+      let ch = body.session_id && body.state !== 'ended' ? achievements.note('session', String(hostId).slice(0, 40) + ':' + String(body.session_id).slice(0, 80)) : false;
+      if (typeof body.ctx === 'number') ch = achievements.note('ctx', body.ctx) || ch;
+      if (ch) publishAchievements();
+    }
     res.writeHead(204).end();
   });
 }
@@ -308,6 +327,7 @@ function handleApprovalDecide(req, res, id) {
     }
     const done = approvalStore.decide(id, decision, b.answers);
     if (!done) { res.writeHead(409).end('gone'); return; }
+    if (done.status === 'allow' || done.status === 'deny' || done.status === 'answered') { achievements.note(done.status === 'allow' ? 'allowed' : done.status === 'deny' ? 'denied' : 'answered'); publishAchievements(); }
     console.log('onay: ' + done.host + ' / ' + done.tool + ' -> ' + decision + ' (' + req.socket.remoteAddress + ')');
     publishApprovals();
     res.writeHead(204).end();
@@ -402,6 +422,7 @@ if (process.env.DEMO_QUOTAS !== '1') publishQuotas();     // kota: ayni sekilde
 publishPush();
 publishMedia();
 publishApprovals();
+publishAchievements();
 
 for (const c of collectors) {
   const loop = async () => {

@@ -95,6 +95,8 @@
                        { key: 'model', label: 'Model limiti', choices: [['all', 'Hepsi'], ['none', 'Sadece genel'], ['fable', 'Fable'], ['sonnet', 'Sonnet'], ['opus', 'Opus']] }],
                 defaults: { provider: 'all', model: 'all' } },
     sessions: { name: 'AI işleri', cat: 'AI', icon: 'bot', def: 0, sizes: [['S', 4, 3], ['L', 6, 6], ['XL', 12, 6]] },
+    monthcal: { name: 'Aylık takvim', cat: 'Zaman', icon: 'calendar', def: 0, sizes: [['L', 8, 6], ['XL', 12, 6]] },
+    achievements: { name: 'Rozetler', cat: 'AI', icon: 'sparkle', def: 0, sizes: [['L', 8, 3], ['XL', 12, 6]] },
     nextup:   { name: 'Sıradaki etkinlik', cat: 'Zaman', icon: 'skip', def: 1, sizes: [['S', 3, 2], ['M', 4, 3], ['L', 6, 3]] },
     worldclock: { name: 'Dünya saatleri', cat: 'Zaman', icon: 'globe', def: 1, sizes: [['S', 3, 3], ['M', 4, 3], ['L', 6, 3]],
                 opts: [{ key: 'set', label: 'Şehirler', choices: [['dunya', 'İstanbul · Londra · New York · Tokyo'], ['avrupa', 'Avrupa'], ['amerika', 'Amerika'], ['asya', 'Asya']] }], defaults: { set: 'dunya' } },
@@ -205,6 +207,44 @@
     if (diff === 1) return 'Yarın';
     return DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
   }
+
+  // Aylık takvim ızgarası (pazartesi başlar): her günde en çok 3 etkinlik, bugün çerçeveli
+  widgets.monthcal = {
+    deps: ['calendar'], tick: true,
+    render: function (el, opts, def) {
+      var c = S.calendar && S.calendar.data;
+      var stamp = Math.floor(Date.now() / 30000) + '|' + (S.calendar ? S.calendar.ts : 0) + '|' + def.w + 'x' + def.h;
+      if (el._mcStamp === stamp && el.firstChild) return;
+      el._mcStamp = stamp;
+      if (!c) { el.innerHTML = '<div class="title">Aylık takvim</div><div class="hint">Takvim bağlı değil (HA_URL, HA_TOKEN).</div>'; return; }
+      var now = new Date(), y = now.getFullYear(), mo = now.getMonth(), todayKey = ymd(now);
+      var first = new Date(y, mo, 1), start = new Date(y, mo, 1 - ((first.getDay() + 6) % 7));
+      var weeks = Math.ceil(((first.getDay() + 6) % 7 + new Date(y, mo + 1, 0).getDate()) / 7);
+      var colorOf = {}, byDay = {}, i, d;
+      for (i = 0; i < c.calendars.length; i++) colorOf[c.calendars[i].id] = CAL_COLORS[i % CAL_COLORS.length];
+      c.events.forEach(function (e) {
+        var from, to;
+        if (e.allDay) { from = localDate(e.date); to = localDate(e.endDate); } else { from = new Date(e.start); from = new Date(from.getFullYear(), from.getMonth(), from.getDate()); to = new Date(from.getTime() + 86400000); }
+        for (var t = from.getTime(), n = 0; t < to.getTime() && n < 14; t += 86400000, n++) {
+          var k = ymd(new Date(t)); (byDay[k] = byDay[k] || []).push({ e: e, col: colorOf[e.cal] || CAL_COLORS[0] });
+        }
+      });
+      var MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+      var html = '<div class="title">' + MONTHS[mo] + ' ' + y + '</div><div class="mc-g" style="grid-template-rows:auto repeat(' + weeks + ',1fr)">';
+      ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].forEach(function (n) { html += '<div class="mc-h">' + n + '</div>'; });
+      for (i = 0; i < weeks * 7; i++) {
+        d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+        var key = ymd(d), evs = (byDay[key] || []).slice().sort(function (a, b) { return (a.e.allDay ? -1 : a.e.start) - (b.e.allDay ? -1 : b.e.start); });
+        var more = evs.length > 3 ? '<div class="mc-m">+' + (evs.length - 3) + '</div>' : '', list = '';
+        evs.slice(0, 3).forEach(function (x) {
+          var tm = x.e.allDay ? '' : '<b>' + pad(new Date(x.e.start).getHours()) + ':' + pad(new Date(x.e.start).getMinutes()) + '</b> ';
+          list += '<div class="mc-e" style="border-left-color:' + x.col + '">' + tm + esc(x.e.title) + '</div>';
+        });
+        html += '<div class="mc-d' + (d.getMonth() !== mo ? ' out' : '') + (key === todayKey ? ' today' : '') + '"><span class="mc-n">' + d.getDate() + '</span>' + list + more + '</div>';
+      }
+      el.innerHTML = html + '</div>';
+    }
+  };
 
   widgets.calendar = {
     deps: ['calendar'], tick: true,
@@ -704,6 +744,25 @@
     }
   };
 
+  // Rozetler: gerçek kullanımdan kazanılan kademeli rozetler (bakır, gümüş, altın, elmas)
+  widgets.achievements = {
+    deps: ['achievements'],
+    render: function (el, opts, def) {
+      var a = S.achievements && S.achievements.data;
+      if (!a) { el.innerHTML = '<div class="title">Rozetler</div><div class="dim">veri yok</div>'; return; }
+      var TC = ['#cd7f32', '#c0c8d8', '#fbbf24', '#7dd3fc'], earned = 0, total = a.badges.length * 4, html = '';
+      a.badges.forEach(function (b) {
+        earned += b.tier + 1;
+        var col = b.tier >= 0 ? TC[b.tier] : 'rgba(255,255,255,.25)';
+        var prev = b.tier >= 0 ? b.steps[b.tier] : 0, pct = b.next ? Math.max(0, Math.min(100, (b.value - prev) / (b.next - prev) * 100)) : 100;
+        html += '<div class="ach' + (b.tier < 0 ? ' locked' : '') + '" style="--tc:' + col + '"><div class="ach-t"><b>' + esc(b.name) + '</b><span>' + (b.tierName ? esc(b.tierName) : 'kilitli') + '</span></div>' +
+          '<div class="ach-x">' + esc(b.text) + '</div><div class="ach-b"><i style="width:' + pct.toFixed(0) + '%"></i></div>' +
+          '<div class="ach-n">' + b.value + (b.next ? ' / ' + b.next : ' ✓') + '</div></div>';
+      });
+      el.innerHTML = '<div class="title">Rozetler · ' + earned + ' / ' + total + '</div><div class="ach-g">' + html + '</div>';
+    }
+  };
+
   widgets.machines = {
     deps: ['machines'],
     render: function (el, opts, def) {
@@ -742,6 +801,12 @@
         var g = h.gpus && h.gpus.length ? h.gpus[0] : null, rings =
           '<div class="mrw"><div class="ring-wrap">' + ringSVG(h.cpu, Math.round(h.cpu) + '%', colorFor(h.cpu)) + '</div><div class="ring-lbl">CPU' + (h.temp ? ' ' + Math.round(h.temp) + '°' : '') + '</div></div>' +
           '<div class="mrw"><div class="ring-wrap">' + ringSVG(ramPct, Math.round(ramPct) + '%', colorFor(ramPct)) + '</div><div class="ring-lbl">RAM ' + fmtBytes(h.mem.used) + '</div></div>';
+        var cores = '';
+        if (h.corePct && h.corePct.length > 1) {
+          cores = '<div class="m-cores" title="çekirdek başına yük">';
+          for (var ci = 0; ci < h.corePct.length; ci++) cores += '<i><b style="height:' + Math.max(4, h.corePct[ci]) + '%;background:' + colorFor(h.corePct[ci]) + '"></b></i>';
+          cores += '</div>';
+        }
         var gline = '';
         if (g && g.util !== null) {
           rings += '<div class="mrw"><div class="ring-wrap">' + ringSVG(g.util, Math.round(g.util) + '%', colorFor(g.util)) + '</div><div class="ring-lbl">GPU' + (g.temp !== null ? ' ' + Math.round(g.temp) + '°' : '') + '</div></div>';
@@ -762,7 +827,7 @@
           procs += '</div>';
         }
         cols += '<div class="mc"><div class="mh"><i class="od on"></i><b>' + esc(h.label) + '</b>' + bat + '<span>' + esc(h.os) + ' · ' + fmtDur(h.uptime / 60) + '</span></div>' +
-          '<div class="mr">' + rings + '</div>' + gline +
+          '<div class="mr">' + rings + '</div>' + cores + gline +
           '<div class="mdisks">' + disks + '</div>' + procs +
           '<div class="mn"><div class="n-head"><div class="n-v dn">↓ ' + fmtMbit(h.rx) + '<small>Mb/s</small></div><div class="n-v up">↑ ' + fmtMbit(h.tx) + '<small>Mb/s</small></div></div>' +
           '<div class="chart">' + lineChart([h.hist.rx, h.hist.tx], ['#7dd3fc', '#f9a8d4'], 5) + '</div></div></div>';
@@ -1747,6 +1812,7 @@
   }, true);
   fetch(api('/api/ui')).then(function (r) { return r.ok ? r.json() : {}; }).then(function (u) {
     if (u && 'dim' in u) dimCfg = u.dim;
+    if (u && u.theme && u.theme !== 'default') document.body.setAttribute('data-theme', u.theme);
     if (u && (u.pagebar === 'dots' || u.pagebar === 'names') && u.pagebar !== pagebar) { pagebar = u.pagebar; if (layout) buildDots(); }
     dimApply();
   }).catch(function () { dimApply(); });

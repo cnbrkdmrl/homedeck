@@ -17,6 +17,9 @@ export const mockCalendar = {
       ev('5', 'calendar.aile', 'Doğum günü', { allDay: true, date: ds(2), endDate: ds(3) }),
       ev('6', 'calendar.kisisel', 'Kargo teslimi', { start: t(2, 14), end: t(2, 15) }),
       ev('7', 'calendar.aile', 'Tatil', { allDay: true, date: ds(4), endDate: ds(7) }),
+      ev('9', 'calendar.kisisel', 'Piyano dersi', { start: t(-3, 15, 45), end: t(-3, 16, 30) }),
+      ev('10', 'calendar.aile', 'Veli toplantısı', { start: t(9, 18), end: t(9, 19) }),
+      ev('11', 'calendar.kisisel', 'Kod gözden geçirme', { start: t(12, 11), end: t(12, 12) }),
       ev('8', 'calendar.kisisel', 'Proje sunumu', { start: t(5, 9), end: t(5, 10, 30) }),
     ];
     return {
