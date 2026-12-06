@@ -16,9 +16,11 @@ var QuotaMath = (function () {
     if (limit.windowSec && resetMs !== null) {
       var elapsedSec = limit.windowSec - resetMs / 1000;
       // Pencerenin ilk %5'inde tahmin gurultulu: tahmin verme
+      // even: pencere boyunca EŞİT hızda gidilseydi şu an gelinecek yüzde (halka üzerindeki işaret)
+      out.even = Math.max(0, Math.min(100, elapsedSec / limit.windowSec * 100));
       if (elapsedSec > limit.windowSec * 0.05) {
         var secsToFull = (100 - pct) / (pct / elapsedSec);
-        out.pace = secsToFull < resetMs / 1000 ? { kind: 'full', minutes: secsToFull / 60 } : { kind: 'ok' };
+        out.pace = secsToFull < resetMs / 1000 ? { kind: 'full', minutes: secsToFull / 60 } : { kind: 'ok', projected: Math.min(99, Math.round(pct / elapsedSec * limit.windowSec)) };
       }
     }
     return out;

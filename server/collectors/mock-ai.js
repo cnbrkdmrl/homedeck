@@ -29,10 +29,10 @@ function sessions() {
   const mk = (project, agent, state, minAgo, extra) => ({ project, agent, state, host: 'laptop', title: '', tool: '', message: '', since: now - minAgo * 60000, ...extra });
   return {
     sessions: [
-      mk('homedeck', 'claude', 'working', 12, { tool: 'Edit', title: 'kancaları yaz' }),
-      mk('demo-app', 'claude', 'working', 34, { host: 'desktop', tool: 'Bash', title: 'örnek görev' }),
-      mk('demo-app', 'claude', 'waiting', 95, { message: 'Claude needs your permission to use Bash', title: 'örnek görev 2' }),
-      mk('blog-site', 'claude', 'idle', 180, { title: 'yazı taslağı' }),
+      mk('homedeck', 'claude', 'working', 12, { tool: 'Edit', title: 'kancaları yaz', ctx: 46 }),
+      mk('demo-app', 'claude', 'working', 34, { host: 'desktop', tool: 'Bash', title: 'örnek görev', ctx: 83 }),
+      mk('demo-app', 'claude', 'waiting', 95, { message: 'Claude needs your permission to use Bash', title: 'örnek görev 2', ctx: 93 }),
+      mk('blog-site', 'claude', 'idle', 180, { title: 'yazı taslağı', ctx: 22 }),
       mk('demo-lib', 'codex', 'idle', 260, { host: 'server' }),
     ],
   };

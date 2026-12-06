@@ -9,6 +9,8 @@
 //  - Özet (komut / dosya yolu) kısaltılır ve bariz sırlar (token, parola, anahtar) maskelenir.
 //    Dosya içeriği hiç gönderilmez. HOMEDECK_APPROVAL_DETAIL=0 ise yalnızca araç adı gider.
 //  - Terminalden cevap verilirse Claude Code bu betiği sonlandırır; betik hub'a "iptal" bildirir.
+//  - Claude'un seçenekli soruları (AskUserQuestion, tek seçimli): ekrandan yalnızca seçenek SIRA NUMARASI gelir ve cevap
+//    metni bu betiğin elindeki özgün seçeneklerden alınır; geçersiz numara ya da çok seçimli soru -> normal pencere.
 //
 // Ayar: agent ile aynı dosya (agent.config.json: hub, token). Kapatmak için: "approvals": false ya da HOMEDECK_APPROVALS=0.
 import fs from 'node:fs';
@@ -54,8 +56,21 @@ function summarize(j) {
   return v ? mask(v.replace(/\s+/g, ' ').trim()).slice(0, 160) : '';
 }
 
-const out = (behavior, message) => {
-  const decision = message ? { behavior, message } : { behavior };
+// AskUserQuestion: tek seçimli ve 1-4 soru, her birinde 2-4 seçenek. Soru aracı ama geçersizse null; soru değilse undefined.
+function questionsOf(j) {
+  if (j.tool_name !== 'AskUserQuestion') return undefined;
+  const qs = j.tool_input && j.tool_input.questions;
+  if (!Array.isArray(qs) || qs.length < 1 || qs.length > 4) return null;
+  for (const q of qs) {
+    if (!q || typeof q.question !== 'string' || !q.question.trim() || q.multiSelect) return null;
+    if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 4) return null;
+    if (!q.options.every((o) => o && typeof o.label === 'string' && o.label.trim())) return null;
+  }
+  return qs;
+}
+
+const out = (behavior, message, updatedInput) => {
+  const decision = updatedInput ? { behavior, updatedInput } : message ? { behavior, message } : { behavior };
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }) + '\n');
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -74,6 +89,9 @@ async function main() {
   if (!hub || !token) return;
   const auth = { Authorization: 'Bearer ' + token };
 
+  const qs = questionsOf(j);
+  if (qs === null) return; // anlaşılmayan soru biçimi: normal pencere
+
   let id = '';
   try {
     const res = await fetch(hub + '/api/approval', {
@@ -81,8 +99,9 @@ async function main() {
       headers: { 'Content-Type': 'application/json', ...auth },
       body: JSON.stringify({
         tool: j.tool_name,
-        summary: summarize(j),
+        summary: qs ? '' : summarize(j),
         project: String(j.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '',
+        ...(qs ? { questions: qs.map((q) => ({ header: q.header, question: q.question, multiSelect: false, options: q.options.map((o) => ({ label: o.label, description: o.description })) })) } : {}),
       }),
       signal: AbortSignal.timeout(1500),
     });
@@ -103,10 +122,24 @@ async function main() {
     try {
       const res = await fetch(hub + '/api/approval/' + id, { headers: auth, signal: AbortSignal.timeout(2000) });
       if (res.status !== 200) return;
-      const st = (await res.json()).status;
+      const body = await res.json();
+      const st = body.status;
       errs = 0;
-      if (st === 'allow') { out('allow'); return; }
-      if (st === 'deny') { out('deny', 'HomeDeck ekranından reddedildi'); return; }
+      if (qs) {
+        if (st === 'answered' && Array.isArray(body.answers) && body.answers.length === qs.length) {
+          const answers = {};
+          for (let i = 0; i < qs.length; i++) {
+            const k = body.answers[i];
+            if (!Number.isInteger(k) || k < 0 || k >= qs[i].options.length) return; // geçersiz: normal pencere
+            answers[qs[i].question] = qs[i].options[k].label;
+          }
+          out('allow', '', { ...j.tool_input, answers });
+          return;
+        }
+      } else {
+        if (st === 'allow') { out('allow'); return; }
+        if (st === 'deny') { out('deny', 'HomeDeck ekranından reddedildi'); return; }
+      }
       if (st !== 'pending') return; // expired / cancelled / unknown: normal pencere
     } catch (e) {
       if (++errs >= 3) { cancel(); return; }

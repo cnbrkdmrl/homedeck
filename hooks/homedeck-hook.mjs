@@ -42,6 +42,32 @@ function readStdin() {
   });
 }
 
+// Bağlam doluluğu: transkriptin SON asistan yanıtındaki token sayacından. Yalnızca sayılar okunur, metin hiçbir yere gitmez.
+// Pencere: 200 bin; model adı 1m içeriyorsa ya da sayaç 200 bini aşmışsa 1 milyon.
+function contextPct(file) {
+  try {
+    if (typeof file !== 'string' || !file) return null;
+    const fd = fs.openSync(file, 'r');
+    try {
+      const size = fs.fstatSync(fd).size, len = Math.min(size, 262144);
+      const buf = Buffer.alloc(len);
+      fs.readSync(fd, buf, 0, len, size - len);
+      const lines = buf.toString('utf8').split('\n');
+      for (let i = lines.length - 1; i >= 0; i--) {
+        if (!lines[i].includes('"usage"')) continue;
+        let o; try { o = JSON.parse(lines[i]); } catch (e) { continue; } // kesik ilk satır
+        const m = o && o.message, u = m && m.usage;
+        if (!u || o.isSidechain) continue;
+        const used = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+        if (!(used > 0)) continue;
+        const win = /1m/i.test(String(m.model || '')) || used > 200000 ? 1000000 : 200000;
+        return Math.min(100, Math.round(used / win * 100));
+      }
+    } finally { fs.closeSync(fd); }
+  } catch (e) { /* önemsiz */ }
+  return null;
+}
+
 function mapEvent(j) {
   const ev = j.hook_event_name;
   switch (ev) {
@@ -109,6 +135,10 @@ async function main() {
     tool: m.tool || '',
     message: m.message || '',
   };
+  if (j.hook_event_name === 'Stop' || j.hook_event_name === 'SessionStart' || j.hook_event_name === 'UserPromptSubmit') {
+    const c = contextPct(j.transcript_path);
+    if (c !== null) body.ctx = c;
+  }
   if (j.hook_event_name === 'UserPromptSubmit' && process.env.HOMEDECK_TITLES !== '0' && typeof j.prompt === 'string') {
     body.title = j.prompt.split('\n').find((l) => l.trim()) || '';
   }

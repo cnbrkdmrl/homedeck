@@ -26,7 +26,9 @@ Captured in demo mode (sample data, no real accounts). The default layout has te
 - **Service checks**: up/down and response time for any URLs or TCP ports you list (`SERVICES`), with a latency sparkline.
 - **Now playing**: track info and ⏮ ⏯ ⏭ controls for Apple Music and Spotify on macOS (opt-in agent feature).
 - **Night dimming**: the screen dims on a schedule and wakes on touch; vector icons, named page bar (`PAGEBAR=dots` for dots).
-- **Permission approvals**: allow or deny Claude Code permission prompts from the display (opt-in, PIN for Allow).
+- **Permission approvals**: allow or deny Claude Code permission prompts, and answer its multiple-choice questions, from the display (opt-in, PIN to confirm).
+- **History charts**: CPU, RAM, disk, temperature and network over 1 h, 6 h, 24 h or 7 days, kept across restarts.
+- **Quota pace**: a tick on each quota ring shows where an even pace would be, with a projection for the reset; resting sessions collapse into one line, and each session shows how full its context window is.
 - **Health summary**: one glance at load, disk, memory, temperature, containers and machines (warns before things break).
 - **Docker** container list through a read-only socket proxy, **system** metrics, **modem** traffic counter (UPnP/IGD).
 - **Weather, sun & moon, air quality** (Open-Meteo, no key), **calendar** and **smart-home devices** via Home Assistant (read-only).
@@ -121,7 +123,12 @@ node hooks/install-hooks.mjs --approvals   # adds the PermissionRequest hook on 
 - **The default is always "ask":** hub down, no network, wrong token, 90 s elapsed, cancelled, any error → the hook writes no decision and Claude Code shows its normal dialog. There is no path that allows anything by itself.
 - **PIN:** Allow needs `EDIT_PIN` (5 wrong tries lock for 1 min, shared with the layout editor). Deny needs no PIN (denying is the safe direction). A correct PIN is kept in memory for 2 min. Use a PIN that is hard to guess; the screen is in plain view.
 - **What is sent:** tool name, project folder name and a short one-line summary (command / file path / URL) with obvious secrets (`token=`, `password`, `Bearer …`, `sk-…`, `ghp_…`) masked as `•••`. File contents are never sent. `HOMEDECK_APPROVAL_DETAIL=0` sends the tool name only. Requests live in memory only; each decision is logged on the hub (tool, machine, address; not the summary).
+- **Claude's questions (AskUserQuestion):** when Claude asks a multiple-choice question, the card shows the question and options; tap to answer (several questions go one by one). Answering needs the PIN (one tap if it is in memory). **Answer in the terminal** leaves the decision to the normal dialog. Only the option's index leaves the screen; the hook looks the answer text up in its own copy of the options, so no free text from the display ever reaches Claude. Only single-choice questions are supported; multi-select, "Other" (free text) or unrecognised shapes stay in the normal dialog.
 - **Limits:** at most 20 pending requests; a machine cannot see or cancel another machine's request; ids are unguessable (96 bit). There is no "always allow", only one-off decisions.
+
+### History charts
+
+The hub records CPU, RAM, disk, temperature and network speed: one-minute averages for the last 24 hours and ten-minute averages for the last 7 days, stored in `DATA_DIR/history.json` (survives restarts; saved every 2 min and on shutdown). Widget options: machine (hub or any agent machine), metric and range (1 h / 6 h / 24 h / 7 d). **Tapping the widget cycles the range.** Gaps (machine off) show as breaks. `GET /api/history?host=hub&metrics=cpu,ram&range=24h`. The chart fills as data accumulates.
 
 ### Claude quota (opt-in, unofficial)
 

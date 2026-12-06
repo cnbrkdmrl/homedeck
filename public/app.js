@@ -38,13 +38,14 @@
   function wxIcon(c, night) { return Icons.wx(c, night); }
 
   // ---------- SVG yardimcilari ----------
-  function ringSVG(pct, label, color) {
+  function ringSVG(pct, label, color, tick) {
     var p = Math.max(0, Math.min(100, pct));
     var C = 2 * Math.PI * 42;
     return '<svg viewBox="0 0 100 100">' +
       '<circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="9"/>' +
       '<circle cx="50" cy="50" r="42" fill="none" stroke="' + color + '" stroke-width="9" stroke-linecap="round" ' +
       'stroke-dasharray="' + (p / 100 * C).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 50 50)"/>' +
+      (typeof tick === 'number' ? '<line class="ring-tick" x1="50" y1="3" x2="50" y2="13" stroke="#fff" stroke-width="3" stroke-linecap="round" transform="rotate(' + (tick / 100 * 360).toFixed(1) + ' 50 50)"/>' : '') +
       '<text class="ring-txt" x="50" y="50" text-anchor="middle" dominant-baseline="central" font-size="24">' + label + '</text></svg>';
   }
 
@@ -110,6 +111,11 @@
     pushvals: { name: 'Gönderilen değerler', cat: 'Araçlar', icon: 'mail', def: 0, sizes: [['S', 3, 2], ['M', 6, 3], ['L', 8, 3]] },
     services: { name: 'Servis kontrolü', cat: 'Ağ', icon: 'pulse', def: 0, sizes: [['M', 4, 3], ['L', 6, 3], ['XL', 8, 6]] },
     nowplaying: { name: 'Çalıyor (müzik)', cat: 'Araçlar', icon: 'music', def: 0, sizes: [['M', 4, 3], ['L', 6, 3], ['XL', 12, 6]] },
+    history:  { name: 'Geçmiş grafiği', cat: 'Sistem', icon: 'chart', def: 0, sizes: [['M', 6, 3], ['L', 8, 3], ['XL', 12, 3]],
+                opts: [{ key: 'host', label: 'Makine', choices: function () { return histHosts(); } },
+                       { key: 'metric', label: 'Ölçü', choices: [['cpu', 'CPU'], ['ram', 'RAM'], ['disk', 'Disk'], ['temp', 'Sıcaklık'], ['net', 'Ağ']] },
+                       { key: 'range', label: 'Süre (dokununca değişir)', choices: [['1h', '1 saat'], ['6h', '6 saat'], ['24h', '24 saat'], ['7d', '7 gün']] }],
+                defaults: { host: 'hub', metric: 'cpu', range: '24h' } },
     health:   { name: 'Sağlık özeti', cat: 'Sistem', icon: 'heart', def: 0, sizes: [['M', 4, 3], ['L', 6, 3], ['XL', 6, 6]] },
     notify:   { name: 'Bildirimler', cat: 'Araçlar', icon: 'bell', def: 0, sizes: [['S', 4, 3], ['L', 6, 3], ['XL', 8, 6]] }
   };
@@ -465,6 +471,93 @@
     }
   };
 
+  // ---------- ölçüm geçmişi (hub'ın kayıtları: 24 saat dakikalık, 7 gün 10 dakikalık) ----------
+  var HIST_METRICS = {
+    cpu: ['CPU', '%', ['cpu'], ['#818cf8'], true], ram: ['RAM', '%', ['ram'], ['#f472b6'], true], disk: ['Disk', '%', ['disk'], ['#fbbf24'], true],
+    temp: ['Sıcaklık', '°', ['temp'], ['#fb923c'], false], net: ['Ağ', ' Mb/s', ['rx', 'tx'], ['#7dd3fc', '#f9a8d4'], false]
+  };
+  var HIST_RANGES = ['1h', '6h', '24h', '7d'], HIST_LABEL = { '1h': '1 saat', '6h': '6 saat', '24h': '24 saat', '7d': '7 gün' };
+  var HIST_CACHE = {};
+  function histHosts() {
+    var list = [['hub', 'Sunucu (hub)']], m = S.machines && S.machines.data && S.machines.data.hosts;
+    if (m) Object.keys(m).forEach(function (k) { list.push([k, m[k].label || k]); });
+    return list;
+  }
+  function histFmt(metric, v) {
+    if (v === null || v === undefined) return '—';
+    if (metric === 'net') return fmtMbit(v);
+    return Math.round(v) + HIST_METRICS[metric][1].trim();
+  }
+  function histTime(ms, range) {
+    var d = new Date(ms);
+    return range === '7d' ? DAYS_S[d.getDay()] + ' ' + pad(d.getHours()) + ':00' : pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function histChart(d, metric) {
+    var info = HIST_METRICS[metric], W = 600, H = 200, keys = info[2], colors = info[3], lo = 0, hi = 100, s, i;
+    if (!info[4]) { // sabit 0-100 değil: veriye göre ölçek
+      var mx = 0, mn = Infinity;
+      keys.forEach(function (k) { var x = d.series[k]; if (x) { mx = Math.max(mx, x.max); mn = Math.min(mn, x.min); } });
+      if (metric === 'temp') { lo = Math.max(0, Math.floor((mn - 3) / 5) * 5); hi = Math.max(lo + 10, Math.ceil((mx + 3) / 5) * 5); }
+      else { hi = Math.max(1, mx * 1.15); }
+    }
+    var out = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"><defs>';
+    colors.forEach(function (c, k) { out += '<linearGradient id="hg' + metric + k + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c + '" stop-opacity=".38"/><stop offset="1" stop-color="' + c + '" stop-opacity="0"/></linearGradient>'; });
+    out += '</defs>';
+    for (var g = 1; g < 4; g++) out += '<line x1="0" x2="' + W + '" y1="' + (H * g / 4) + '" y2="' + (H * g / 4) + '" stroke="rgba(255,255,255,.07)" stroke-width="1" vector-effect="non-scaling-stroke"/>';
+    keys.forEach(function (k, ki) {
+      var x = d.series[k]; if (!x) return;
+      var n = x.vals.length, seg = [], segs = [];
+      for (i = 0; i < n; i++) {
+        if (x.vals[i] === null) { if (seg.length) { segs.push(seg); seg = []; } continue; }
+        var px = n > 1 ? i * W / (n - 1) : 0, py = H - 4 - ((x.vals[i] - lo) / (hi - lo)) * (H - 10);
+        seg.push([px, Math.max(2, Math.min(H - 2, py))]);
+      }
+      if (seg.length) segs.push(seg);
+      segs.forEach(function (sg) {
+        var pts = sg.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); });
+        if (sg.length > 1) out += '<polygon points="' + sg[0][0].toFixed(1) + ',' + H + ' ' + pts.join(' ') + ' ' + sg[sg.length - 1][0].toFixed(1) + ',' + H + '" fill="url(#hg' + metric + ki + ')"/>';
+        out += sg.length > 1 ? '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + colors[ki] + '" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>'
+          : '<circle cx="' + sg[0][0].toFixed(1) + '" cy="' + sg[0][1].toFixed(1) + '" r="2.5" fill="' + colors[ki] + '"/>';
+      });
+    });
+    return { svg: out + '</svg>', lo: lo, hi: hi };
+  }
+  widgets.history = {
+    deps: ['machines'], tick: true,
+    render: function (el, opts, def) {
+      var host = opts.host || 'hub', metric = HIST_METRICS[opts.metric] ? opts.metric : 'cpu';
+      var range = el._range || (HIST_LABEL[opts.range] ? opts.range : '24h'), info = HIST_METRICS[metric];
+      if (!el._hist) { el._hist = true; el.addEventListener('click', function () { if (editing) return; var i = HIST_RANGES.indexOf(el._range || range); el._range = HIST_RANGES[(i + 1) % HIST_RANGES.length]; el._sig = ''; widgets.history.render(el, opts, def); }); }
+      var key = host + '|' + metric + '|' + range, c = HIST_CACHE[key], ttl = range === '7d' ? 120000 : 30000;
+      if ((!c || Date.now() - c.ts > ttl) && !(c && c.loading)) {
+        HIST_CACHE[key] = c = { ts: c ? c.ts : 0, data: c ? c.data : null, loading: true };
+        fetch(api('/api/history?host=' + encodeURIComponent(host) + '&metrics=' + info[2].join(',') + '&range=' + range))
+          .then(function (r) { return r.json(); })
+          .then(function (d) { HIST_CACHE[key] = { ts: Date.now(), data: d }; })
+          .catch(function () { HIST_CACHE[key] = { ts: Date.now() - ttl + 5000, data: c.data }; });
+      }
+      var d = HIST_CACHE[key] && HIST_CACHE[key].data, sig = key + '|' + def.w + 'x' + def.h + '|' + (HIST_CACHE[key] ? HIST_CACHE[key].ts : 0);
+      if (el._sig === sig) return;
+      el._sig = sig;
+      var hostName = host === 'hub' ? 'Sunucu' : ((S.machines && S.machines.data && S.machines.data.hosts[host] && S.machines.data.hosts[host].label) || host);
+      var title = '<div class="title">' + esc(info[0]) + ' · ' + esc(hostName) + ' · ' + HIST_LABEL[range] + '</div>';
+      var first = info[2][0];
+      if (!d || !d.series || !d.series[first]) {
+        el.innerHTML = title + '<div class="hint">' + (d ? 'Bu aralıkta kayıt yok. Hub veri biriktirdikçe grafik dolar.' : 'yükleniyor…') + '</div>';
+        return;
+      }
+      var ch = histChart(d, metric), s0 = d.series[first];
+      var stats = info[2].map(function (k, i) {
+        var x = d.series[k]; if (!x) return '';
+        return '<span class="hs-s" style="color:' + info[3][i] + '"><b>' + (metric === 'net' ? (k === 'rx' ? '↓ ' : '↑ ') : '') + histFmt(metric, x.last) + '</b>' +
+          (info[2].length === 1 ? '<small>min ' + histFmt(metric, x.min) + ' · ort ' + histFmt(metric, x.avg) + ' · maks ' + histFmt(metric, x.max) + '</small>' : '') + '</span>';
+      }).join('');
+      var t0 = d.end - d.step * s0.vals.length;
+      el.innerHTML = title + '<div class="hs-h">' + stats + '</div><div class="hs-b"><div class="hs-y"><span>' + histFmt(metric, ch.hi) + '</span><span>' + histFmt(metric, (ch.hi + ch.lo) / 2) + '</span><span>' + histFmt(metric, ch.lo) + '</span></div>' +
+        '<div class="hs-c">' + ch.svg + '</div></div><div class="hs-x"><span>' + histTime(t0, range) + '</span><span>' + histTime((t0 + d.end) / 2, range) + '</span><span>' + histTime(d.end, range) + '</span></div>';
+    }
+  };
+
   widgets.network = {
     deps: ['system'],
     render: function (el, opts, def) {
@@ -547,13 +640,13 @@
             // Pencere sıfırlandı: eldeki yüzde artık geçersiz, uydurma bir değer gösterme
             ring = ringSVG(0, '—', '#475076'); sub = 'pencere sıfırlandı'; note = 'yeni veri bekleniyor'; dim = true;
           } else {
-            ring = ringSVG(v.pct, Math.round(v.pct) + '%', colorFor(v.pct));
+            ring = ringSVG(v.pct, Math.round(v.pct) + '%', colorFor(v.pct), v.even);
             sub = v.resetMin === null ? '' : fmtDur(v.resetMin) + ' sonra sıfırlanır';
             if (v.pace) {
               if (v.pace.kind === 'full') { note = 'Bu hızla ' + fmtDur(v.pace.minutes) + ' içinde dolar'; warn = true; }
               else if (v.pace.kind === 'done') { note = 'Limit doldu'; warn = true; }
               else if (v.pace.kind === 'low') note = 'Bol';
-              else note = 'Tempoda';
+              else note = 'Tempoda' + (v.pace.projected ? ' · sıfırlanmada ~%' + v.pace.projected : '');
             }
           }
           ms += '<div class="q-m"><div class="ring-wrap">' + ring + '</div><div class="l">' + esc(l.label) + '</div>' +
@@ -579,6 +672,7 @@
     return m;
   }
 
+  var restOpen = false;
   widgets.sessions = {
     deps: ['sessions'], tick: true,
     render: function (el) {
@@ -586,19 +680,27 @@
       if (!s) { el.innerHTML = '<div class="title">AI işleri</div><div class="dim">veri yok</div>'; return; }
       var order = { waiting: 0, working: 1, idle: 2 };
       var list = s.sessions.slice().sort(function (a, b) { return order[a.state] - order[b.state] || a.since - b.since; });
-      var counts = { working: 0, waiting: 0, idle: 0 }, rows = '';
+      var counts = { working: 0, waiting: 0, idle: 0 }, rows = '', rest = 0, restRows = '', REST_MS = 30 * 60 * 1000;
       for (var i = 0; i < list.length; i++) {
         var x = list[i]; counts[x.state]++;
         // alt satir: bekliyorsa ne istedigi, calisiyorsa hangi arac, yoksa oturumun ilk istemi
         var sub = x.state === 'waiting' && x.message ? trMsg(x.message) : (x.state === 'working' && x.tool ? 'şu an: ' + x.tool : x.title || '');
         var secs = Math.max(0, (Date.now() - x.since) / 1000);
-        rows += '<div class="s-row ' + x.state + '"><span class="s-dot"></span><span class="s-ag ag-' + esc(x.agent) + '">' + esc(x.agent) + '</span>' +
-          '<span class="s-name">' + esc(x.project || '?') + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
+        var cx = typeof x.ctx === 'number' ? '<span class="s-ctx ' + (x.ctx >= 90 ? 'hot' : x.ctx >= 80 ? 'warn' : '') + '" title="bağlam penceresi doluluğu"><i style="width:' + x.ctx + '%"></i><b>' + x.ctx + '%</b></span>' : '';
+        var row = '<div class="s-row ' + x.state + '"><span class="s-dot"></span><span class="s-ag ag-' + esc(x.agent) + '">' + esc(x.agent) + '</span>' +
+          '<span class="s-name">' + esc(x.project || '?') + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' + cx +
           (x.host ? '<span class="s-host">' + esc(x.host) + '</span>' : '') +
           '<span class="s-time">' + (secs < 60 ? Math.round(secs) + 'sn' : fmtDur(secs / 60)) + '</span></div>';
+        // 30 dk'dan uzun süredir boşta olanlar tek satırda toplanır
+        if (x.state === 'idle' && secs * 1000 > REST_MS) { rest++; restRows += row; } else rows += row;
+      }
+      if (rest) {
+        rows += '<div class="s-rest" data-act="rest">' + (restOpen ? '▾ dinlenenleri gizle' : '▸ ' + rest + ' oturum daha dinlenmede') + '</div>' + (restOpen ? restRows : '');
       }
       if (!rows) rows = '<div class="hint" style="grid-column:1 / -1">Henüz oturum yok. Makinelerde Claude Code kancalarını kur: <b>node hooks/install-hooks.mjs</b></div>';
       el.innerHTML = '<div class="title">AI işleri · ' + counts.working + ' çalışıyor · ' + counts.waiting + ' bekliyor · ' + counts.idle + ' boşta</div><div class="s-list">' + rows + '</div>';
+      var rb = el.querySelector('.s-rest');
+      if (rb) rb.addEventListener('click', function () { restOpen = !restOpen; widgets.sessions.render(el); });
     }
   };
 
@@ -1170,7 +1272,7 @@
   // =====================================================================
   var editing = false, selectedId = null, editPin = '', history = [];
   var dirty = false, savedRev = 0, saveT = null, saveLabel = '', editIdleT = null;
-  var sheetMode = '', pinBuf = '', pinPurpose = 'edit', pinTarget = '', pinTitle = 'Düzenleme PIN’i';
+  var sheetMode = '', pinBuf = '', pinPurpose = 'edit', pinTarget = '', pinBody = { decision: 'allow' }, pinTitle = 'Düzenleme PIN’i';
 
   function showToast(msg) {
     toastEl.textContent = msg;
@@ -1192,13 +1294,18 @@
     return '<div class="card pin"><div class="ph">' + esc(pinTitle) + '</div><div class="pd">' + dots + '</div>' +
       '<div class="pm">' + (msg || '&nbsp;') + '</div><div class="pk">' + keys + '</div></div>';
   }
+  // PIN penceresini kapat; yarım kalan soru cevapları silinir (baştan seçilsin)
+  function cancelPin() {
+    if (pinPurpose === 'approve' && pinBody && pinBody.decision === 'answer') { delete apprAns[pinTarget]; apprSig = ''; closeSheet(); renderApprovals(); return; }
+    closeSheet();
+  }
   function askPin(msg) {
     pinBuf = '';
     openSheet(pinHtml(msg), 'pin');
   }
   function submitPin() {
     var pin = pinBuf;
-    if (pinPurpose === 'approve') { sendDecision(pinTarget, 'allow', pin); return; }
+    if (pinPurpose === 'approve') { sendDecision(pinTarget, pinBody, pin); return; }
     fetch(api('/api/edit/verify'), { method: 'POST', headers: { 'x-edit-pin': pin } }).then(function (r) {
       if (r.status === 204) { editPin = pin; closeSheet(); startEdit(); return; }
       askPin(r.status === 429 ? 'Çok fazla deneme, 1 dk bekle' : 'Yanlış PIN');
@@ -1209,7 +1316,7 @@
     var t = e.target.closest('[data-k]');
     if (t && sheetMode === 'pin') {
       var k = t.getAttribute('data-k');
-      if (k === 'x') { closeSheet(); return; }
+      if (k === 'x') { cancelPin(); return; }
       if (k === 'b') pinBuf = pinBuf.slice(0, -1);
       else if (pinBuf.length < 4) pinBuf += k;
       sheetEl.innerHTML = pinHtml();
@@ -1228,7 +1335,7 @@
     if (sheetMode !== 'pin') return;
     if (/^[0-9]$/.test(e.key) && pinBuf.length < 4) { pinBuf += e.key; sheetEl.innerHTML = pinHtml(); if (pinBuf.length === 4) submitPin(); }
     else if (e.key === 'Backspace') { pinBuf = pinBuf.slice(0, -1); sheetEl.innerHTML = pinHtml(); }
-    else if (e.key === 'Escape') closeSheet();
+    else if (e.key === 'Escape') cancelPin();
   });
 
   // ---- gecmis (geri al) ve kaydetme ----
@@ -1439,7 +1546,7 @@
     cat.opts.forEach(function (o) {
       html += '<div class="oc">' + esc(o.label) + '</div><div class="og">';
       var cur = (d.opts && d.opts[o.key]) || (cat.defaults && cat.defaults[o.key]);
-      o.choices.forEach(function (c) { html += '<button class="gi' + (cur === c[0] ? ' on' : '') + '" data-opt="' + o.key + '" data-val="' + c[0] + '">' + esc(c[1]) + '</button>'; });
+      (typeof o.choices === 'function' ? o.choices() : o.choices).forEach(function (c) { html += '<button class="gi' + (cur === c[0] ? ' on' : '') + '" data-opt="' + o.key + '" data-val="' + c[0] + '">' + esc(c[1]) + '</button>'; });
       html += '</div>';
     });
     openSheet(html + '</div>', 'opts');
@@ -1649,7 +1756,7 @@
   // Hub'a gelen PermissionRequest istekleri ekranın üstünde belirir. "Reddet" tek dokunuş, "İzin ver" PIN ister
   // (PIN 2 dk bellekte tutulur; sayfa yenilenince silinir). İstek 90 sn sonra kendiliğinden düşer, Claude Code
   // o durumda normal onay penceresine döner.
-  var apprEl = document.getElementById('appr'), apprSig = '', apprGone = {}, apprPin = '', apprPinUntil = 0, apprRecv = 0, APPR_TTL = 90000;
+  var apprEl = document.getElementById('appr'), apprSig = '', apprGone = {}, apprAns = {}, apprPin = '', apprPinUntil = 0, apprRecv = 0, APPR_TTL = 90000;
   function apprList() {
     var a = S.approvals && S.approvals.data;
     return a && a.enabled && a.pending ? a.pending.filter(function (x) { return !apprGone[x.id]; }) : [];
@@ -1658,16 +1765,25 @@
   function renderApprovals() {
     if (!apprEl) return;
     var list = apprList();
-    var sig = list.map(function (x) { return x.id; }).join(',');
+    var sig = list.map(function (x) { return x.id + ':' + (apprAns[x.id] || []).length; }).join(',');
     if (sig === apprSig) return;
     var fresh = list.some(function (x) { return apprSig.indexOf(x.id) < 0; });
     apprSig = sig;
     if (!list.length) { apprEl.classList.remove('on'); apprEl.innerHTML = ''; return; }
-    var a = list[0];
-    apprEl.innerHTML = '<div class="ap-c"><div class="ap-h"><b>' + Icons.ic('warn') + ' Claude izin istiyor</b><span>' + esc(a.project || '?') + (a.host ? ' · ' + esc(a.host) : '') + '</span><em class="ap-t"></em></div>' +
-      '<div class="ap-b"><span class="ap-tool">' + esc(a.tool) + '</span>' + (a.summary ? '<code>' + esc(a.summary) + '</code>' : '') + '</div>' +
-      '<div class="ap-bar"><i></i></div>' +
-      '<div class="ap-a"><button class="ap-no" data-ap="deny" data-id="' + a.id + '">Reddet</button><button class="ap-yes" data-ap="allow" data-id="' + a.id + '">İzin ver · PIN</button></div>' +
+    var a = list[0], body, actions;
+    var head = '<div class="ap-h"><b>' + Icons.ic('warn') + ' Claude ' + (a.questions ? 'soru soruyor' : 'izin istiyor') + '</b><span>' + esc(a.project || '?') + (a.host ? ' · ' + esc(a.host) : '') + '</span><em class="ap-t"></em></div>';
+    if (a.questions) {
+      var step = Math.min((apprAns[a.id] || []).length, a.questions.length - 1), q = a.questions[step];
+      body = '<div class="ap-q">' + (a.questions.length > 1 ? '<small>Soru ' + (step + 1) + '/' + a.questions.length + '</small>' : '') +
+        (q.header ? '<span class="ap-tool">' + esc(q.header) + '</span> ' : '') + '<b>' + esc(q.question) + '</b></div>';
+      actions = '<div class="ap-opts">' + q.options.map(function (o, i) {
+        return '<button data-ap="opt" data-i="' + i + '" data-id="' + a.id + '">' + esc(o.label) + (o.description ? '<small>' + esc(o.description) + '</small>' : '') + '</button>';
+      }).join('') + '</div><div class="ap-a"><button class="ap-no" data-ap="skip" data-id="' + a.id + '">Terminalde cevapla</button></div>';
+    } else {
+      body = '<div class="ap-b"><span class="ap-tool">' + esc(a.tool) + '</span>' + (a.summary ? '<code>' + esc(a.summary) + '</code>' : '') + '</div>';
+      actions = '<div class="ap-a"><button class="ap-no" data-ap="deny" data-id="' + a.id + '">Reddet</button><button class="ap-yes" data-ap="allow" data-id="' + a.id + '">İzin ver · PIN</button></div>';
+    }
+    apprEl.innerHTML = '<div class="ap-c">' + head + body + '<div class="ap-bar"><i></i></div>' + actions +
       (list.length > 1 ? '<div class="ap-m">+' + (list.length - 1) + ' bekleyen daha</div>' : '') + '</div>';
     apprEl.classList.add('on');
     if (fresh) { dimWake = Date.now() + 60000; dimApply(); setTimeout(dimApply, 60500); } // gece ekranı uyandır
@@ -1684,36 +1800,51 @@
     if (bar) bar.style.width = Math.max(0, Math.min(100, left / APPR_TTL * 100)) + '%';
   }
   setInterval(tickApprovals, 1000);
-  function askApprovePin(id, msg) {
-    pinPurpose = 'approve'; pinTarget = id; pinTitle = 'İzin için PIN';
+  function askApprovePin(id, body, msg) {
+    pinPurpose = 'approve'; pinTarget = id; pinBody = body; pinTitle = body.decision === 'answer' ? 'Cevap için PIN' : 'İzin için PIN';
     askPin(msg || '');
     if (msg) sheetEl.querySelector('.card').classList.add('shake');
   }
-  function sendDecision(id, decision, pin) {
+  function sendDecision(id, body, pin) {
     var h = { 'Content-Type': 'application/json' };
     if (pin) h['x-edit-pin'] = pin;
-    fetch(api('/api/approval/' + id + '/decide'), { method: 'POST', headers: h, body: JSON.stringify({ decision: decision }) }).then(function (r) {
+    var needsPin = body.decision === 'allow' || body.decision === 'answer';
+    fetch(api('/api/approval/' + id + '/decide'), { method: 'POST', headers: h, body: JSON.stringify(body) }).then(function (r) {
       if (r.status === 204) {
-        apprGone[id] = true;
-        if (decision === 'allow') { apprPin = pin; apprPinUntil = Date.now() + 120000; }
-        closeSheet(); showToast(decision === 'allow' ? 'İzin verildi' : 'Reddedildi');
+        apprGone[id] = true; delete apprAns[id];
+        if (needsPin) { apprPin = pin; apprPinUntil = Date.now() + 120000; }
+        closeSheet();
+        showToast(body.decision === 'allow' ? 'İzin verildi' : body.decision === 'answer' ? 'Cevap gönderildi' : body.decision === 'skip' ? 'Terminalde cevapla' : 'Reddedildi');
         apprSig = ''; renderApprovals(); return;
       }
-      if (decision === 'allow' && (r.status === 403 || r.status === 429)) {
-        apprPin = ''; askApprovePin(id, r.status === 429 ? 'Çok fazla deneme, 1 dk bekle' : 'Yanlış PIN'); return;
+      if (needsPin && (r.status === 403 || r.status === 429)) {
+        apprPin = ''; askApprovePin(id, body, r.status === 429 ? 'Çok fazla deneme, 1 dk bekle' : 'Yanlış PIN'); return;
       }
-      apprGone[id] = true; closeSheet(); showToast('İstek artık geçerli değil'); apprSig = ''; renderApprovals();
+      apprGone[id] = true; delete apprAns[id]; closeSheet(); showToast('İstek artık geçerli değil'); apprSig = ''; renderApprovals();
     }).catch(function () {
-      if (sheetMode === 'pin') askApprovePin(id, 'Hub’a ulaşılamıyor'); else showToast('Hub’a ulaşılamıyor');
+      if (sheetMode === 'pin') askApprovePin(id, body, 'Hub’a ulaşılamıyor'); else showToast('Hub’a ulaşılamıyor');
     });
+  }
+  // PIN gerektiren kararı (izin ver / soruya cevap) gönder: PIN bellekteyse doğrudan, değilse PIN penceresi
+  function decideWithPin(id, body) {
+    if (apprPin && Date.now() < apprPinUntil) sendDecision(id, body, apprPin);
+    else askApprovePin(id, body, '');
   }
   if (apprEl) apprEl.addEventListener('click', function (e) {
     var b = e.target.closest('[data-ap]');
     if (!b) return;
-    var id = b.getAttribute('data-id');
-    if (b.getAttribute('data-ap') === 'deny') sendDecision(id, 'deny', '');
-    else if (apprPin && Date.now() < apprPinUntil) sendDecision(id, 'allow', apprPin);
-    else askApprovePin(id, '');
+    var id = b.getAttribute('data-id'), act = b.getAttribute('data-ap');
+    if (act === 'deny') sendDecision(id, { decision: 'deny' }, '');
+    else if (act === 'skip') sendDecision(id, { decision: 'skip' }, '');
+    else if (act === 'allow') decideWithPin(id, { decision: 'allow' });
+    else if (act === 'opt') {
+      var a = apprList().filter(function (x) { return x.id === id; })[0];
+      if (!a || !a.questions) return;
+      var ans = (apprAns[id] = apprAns[id] || []);
+      ans.push(+b.getAttribute('data-i'));
+      if (ans.length >= a.questions.length) decideWithPin(id, { decision: 'answer', answers: ans.slice() });
+      else { apprSig = ''; renderApprovals(); }
+    }
   });
 
   loadLayout().then(function () {

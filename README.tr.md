@@ -26,7 +26,9 @@ Demo modunda alındı (örnek veri, gerçek hesap yok). Varsayılan düzende on 
 - **Servis kontrolü:** listelediğin adreslerin / TCP portlarının ayakta olup olmadığı ve yanıt süresi (`SERVICES`), gecikme grafiğiyle.
 - **Çalan şarkı:** macOS'ta Apple Music ve Spotify için şarkı bilgisi ve ⏮ ⏯ ⏭ düğmeleri (agent'ta opt-in).
 - **Gece kısma:** ekran zamanlanmış kararır, dokununca uyanır; vektör ikonlar, adlı sayfa çubuğu (`PAGEBAR=dots` ile noktalar).
-- **Ekrandan izin onayı:** Claude Code izin isteklerini ekrandan onayla ya da reddet (opt-in, onay için PIN).
+- **Ekrandan izin onayı:** Claude Code izin isteklerini ekrandan onayla ya da reddet, seçenekli sorularını cevapla (opt-in, onay için PIN).
+- **Geçmiş grafikleri:** CPU, RAM, disk, sıcaklık ve ağ; 1 saat, 6 saat, 24 saat ya da 7 gün, yeniden başlatmada kaybolmaz.
+- **Kota hızı:** kota halkasında eşit hız işareti ve sıfırlanma tahmini; dinlenen oturumlar tek satırda toplanır, her oturumda bağlam doluluğu görünür.
 - **Sağlık özeti:** yük, disk, bellek, sıcaklık, konteyner ve makine durumu tek bakışta.
 - **Docker** konteyner listesi (salt okunur socket proxy), **sistem** metrikleri, **modem** trafik sayacı (UPnP/IGD).
 - **Hava, güneş/ay, hava kalitesi** (Open-Meteo, anahtarsız); **takvim** ve **akıllı ev cihazları** Home Assistant üzerinden (salt okunur).
@@ -91,7 +93,12 @@ Claude Code bir izin penceresi açtığında (ör. `Bash: npm test`) ekranın ü
 - **Varsayılan her zaman "sor":** hub kapalı, ağ yok, yanlış token, 90 sn doldu, iptal, herhangi bir hata → kanca karar yazmaz, Claude Code normal pencereyi gösterir. Kendiliğinden "izin ver" diyen bir yol yok.
 - **PIN:** "İzin ver" `EDIT_PIN` ister (5 yanlışta 1 dk kilit, düzenleme PIN'iyle ortak). "Reddet" PIN istemez. Doğru PIN 2 dk bellekte tutulur. Tahmin edilmesi zor bir PIN seç.
 - **Ne gönderilir:** araç adı, proje klasörü adı ve kısa tek satır özet; `token=`, `password`, `Bearer …`, `sk-…` gibi sırlar `•••` ile gizlenir, dosya içeriği gitmez. `HOMEDECK_APPROVAL_DETAIL=0` yalnız araç adını gönderir.
+- **Claude'un soruları (AskUserQuestion):** Claude seçenekli soru sorunca kart soruyu ve seçenekleri gösterir; dokunarak cevaplarsın (çok sorulu ise sırayla). Cevap için PIN gerekir (PIN bellekteyse tek dokunuş). **Terminalde cevapla** düğmesi kararı normal pencereye bırakır. Ekrandan yalnız seçenek sıra numarası gider; cevap metnini kanca kendi elindeki özgün seçeneklerden alır, ekrandan serbest metin Claude'a hiç ulaşmaz. Yalnız tek seçimli sorular desteklenir; çok seçimli, "Diğer" (serbest metin) ya da anlaşılmayan biçimler normal pencerede kalır.
 - En çok 20 bekleyen istek; bir makine başkasının isteğini göremez; "her zaman izin ver" yoktur.
+
+## Geçmiş grafikleri
+
+Hub CPU, RAM, disk, sıcaklık ve ağ hızını kaydeder: son 24 saat dakikalık, son 7 gün 10 dakikalık ortalamalarla. Kayıt `DATA_DIR/history.json` dosyasında durur (yeniden başlatmada kaybolmaz; 2 dk'da bir ve kapanırken yazılır). Widget ayarları: makine, ölçü, süre (1 saat / 6 saat / 24 saat / 7 gün). **Widget'a dokununca süre sırayla değişir.** Veri olmayan aralıklar grafikte kopuk görünür. `GET /api/history?host=hub&metrics=cpu,ram&range=24h`.
 
 ## Çalan şarkı (macOS: Apple Music / Spotify)
 

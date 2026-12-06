@@ -8,6 +8,7 @@ import { collectors } from './collectors/index.js';
 import { createLayoutStore } from './layout-store.js';
 import { createPinGuard } from './pin-guard.js';
 import { createApprovalStore } from './approvals.js';
+import { createHistoryStore, METRICS, RANGES } from './history.js';
 import { createNetGuard } from './netguard.js';
 import { createSessionStore } from './sessions.js';
 import { createQuotaStore } from './quotas.js';
@@ -74,6 +75,30 @@ const layoutStore = createLayoutStore({
   broadcast,
 });
 
+// ---------- Ölçüm geçmişi (CPU / RAM / disk / sıcaklık / ağ: 24 saat dakikalık, 7 gün 10 dakikalık) ----------
+const history = createHistoryStore({ file: path.join(process.env.DATA_DIR || path.join(ROOT, 'data'), 'history.json') });
+setInterval(() => history.save(), 2 * 60 * 1000);
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { history.save(); process.exit(0); });
+const pct = (used, total) => (total > 0 ? (used / total) * 100 : null);
+function recordHub(d) {
+  if (!d) return;
+  history.add('hub', 'cpu', d.cpu);
+  history.add('hub', 'ram', d.mem ? pct(d.mem.used, d.mem.total) : null);
+  history.add('hub', 'disk', d.disk ? pct(d.disk.used, d.disk.total) : null);
+  history.add('hub', 'temp', d.temp);
+  history.add('hub', 'rx', d.rx);
+  history.add('hub', 'tx', d.tx);
+}
+function recordMachine(id, h) {
+  history.add(id, 'cpu', h.cpu);
+  history.add(id, 'ram', pct(h.mem.used, h.mem.total));
+  const fixed = h.disks.filter((d) => !d.usb && d.total > 0);
+  if (fixed.length) history.add(id, 'disk', Math.max(...fixed.map((d) => pct(d.used, d.total))));
+  history.add(id, 'temp', h.temp);
+  history.add(id, 'rx', h.rx);
+  history.add(id, 'tx', h.tx);
+}
+
 // ---------- Makineler (agent'lardan gelen veri) ----------
 // AGENT_TOKENS="laptop:token1,desktop:token2,server:token3"  (token -> makine kimligi)
 const AGENT_TOKENS = new Map();
@@ -132,6 +157,7 @@ function ingest(hostId, b) {
   pushHist(h.hist.cpu, h.cpu);
   pushHist(h.hist.rx, h.rx);
   pushHist(h.hist.tx, h.tx);
+  recordMachine(id, h);
   publishMachines();
 }
 setInterval(() => {
@@ -257,7 +283,7 @@ function handleApprovalHook(req, res, url) {
     return;
   }
   if (m && req.method === 'GET') {
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: approvalStore.status(m[1], String(hostId)) }));
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(approvalStore.status(m[1], String(hostId))));
     return;
   }
   if (m && req.method === 'DELETE') {
@@ -274,13 +300,13 @@ function handleApprovalDecide(req, res, id) {
   if (!approvalsEnabled()) { res.writeHead(403).end('approvals disabled'); return; }
   readJsonBody(req, res, 1024, (b) => {
     const decision = b && b.decision;
-    if (decision !== 'allow' && decision !== 'deny') { res.writeHead(400).end('bad decision'); return; }
-    if (decision === 'allow') {
+    if (!['allow', 'deny', 'answer', 'skip'].includes(decision)) { res.writeHead(400).end('bad decision'); return; }
+    if (decision === 'allow' || decision === 'answer') { // izin vermek ve soruya cevap vermek PIN ister; reddetmek / terminale bırakmak istemez
       const r = pinGuard.check(req.headers['x-edit-pin']);
       if (r === 'locked') { res.writeHead(429).end('cok fazla deneme'); return; }
       if (r !== 'ok') { res.writeHead(403).end('yanlis pin'); return; }
     }
-    const done = approvalStore.decide(id, decision);
+    const done = approvalStore.decide(id, decision, b.answers);
     if (!done) { res.writeHead(409).end('gone'); return; }
     console.log('onay: ' + done.host + ' / ' + done.tool + ' -> ' + decision + ' (' + req.socket.remoteAddress + ')');
     publishApprovals();
@@ -355,6 +381,7 @@ async function runCollector(c) {
       simulated: !!out.simulated,
       error: null,
     };
+    if (c.name === 'system') recordHub(out.data);
   } catch (err) {
     const prev = state[c.name] || {};
     state[c.name] = {
@@ -490,6 +517,21 @@ const server = http.createServer((req, res) => {
     if (url.pathname === '/api/ui') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(Object.assign({}, uiConfig, { approvals: approvalsEnabled() })));
+      return;
+    }
+    if (url.pathname === '/api/history' && req.method === 'GET') {
+      // ?host=hub&metrics=cpu,ram&range=24h   (host verilmezse: kayıtlı makineler + metrikleri)
+      const host = url.searchParams.get('host');
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      if (!host) { res.end(JSON.stringify({ hosts: history.hosts(), ranges: Object.keys(RANGES) })); return; }
+      const range = RANGES[url.searchParams.get('range')] ? url.searchParams.get('range') : '24h';
+      const metrics = String(url.searchParams.get('metrics') || '').split(',').filter((m) => METRICS.includes(m)).slice(0, 2);
+      const out = { host: host.slice(0, 40), range, series: {} };
+      for (const m of metrics) {
+        const q = history.query(out.host, m, range);
+        if (q) { out.series[m] = { vals: q.vals, min: q.min, max: q.max, avg: q.avg, last: q.last }; out.step = q.step; out.end = q.end; }
+      }
+      res.end(JSON.stringify(out));
       return;
     }
     const dm = /^\/api\/approval\/([0-9a-f]{24})\/decide$/.exec(url.pathname);

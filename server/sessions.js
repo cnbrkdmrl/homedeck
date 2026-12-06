@@ -25,7 +25,7 @@ export function createSessionStore() {
         for (const v of map.values()) if (!oldest || v.lastSeen < oldest.lastSeen) oldest = v;
         if (oldest) map.delete(oldest.id);
       }
-      s = { id: key, host, agent: 'claude', project: '', title: '', state: 'idle', since: now, lastSeen: now, tool: '', message: '' };
+      s = { id: key, host, agent: 'claude', project: '', title: '', state: 'idle', since: now, lastSeen: now, tool: '', message: '', ctx: null };
       map.set(key, s);
     }
     s.agent = clip(b.agent || s.agent, 12) || 'claude';
@@ -33,6 +33,7 @@ export function createSessionStore() {
     if (!s.title && b.title) s.title = clip(b.title, 60); // ilk istem, oturumu tanimak icin
     if (s.state !== state) { s.state = state; s.since = now; }
     s.lastSeen = now;
+    if (typeof b.ctx === 'number' && Number.isFinite(b.ctx)) s.ctx = Math.max(0, Math.min(100, Math.round(b.ctx)));
     s.tool = state === 'working' ? clip(b.tool, 24) : '';
     s.message = state === 'waiting' ? clip(b.message, 100) : '';
     return true;
@@ -51,7 +52,7 @@ export function createSessionStore() {
   function list() {
     return [...map.values()].map((s) => ({
       id: s.id, host: s.host, agent: s.agent, project: s.project, title: s.title,
-      state: s.state, since: s.since, tool: s.tool, message: s.message,
+      state: s.state, since: s.since, tool: s.tool, message: s.message, ctx: s.ctx,
     }));
   }
 
