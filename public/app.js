@@ -112,6 +112,7 @@
                 defaults: { a: 'nextup', b: 'weather', c: 'fx', d: 'none', every: '8' } },
     gitea:    { name: 'Gitea (commit + CI)', cat: 'Araçlar', icon: 'branch', def: 1, sizes: [['M', 4, 3], ['L', 6, 3], ['XL', 8, 6]] },
     pushvals: { name: 'Gönderilen değerler', cat: 'Araçlar', icon: 'mail', def: 0, sizes: [['S', 3, 2], ['M', 6, 3], ['L', 8, 3]] },
+    websites: { name: 'Web siteleri', cat: 'Ağ', icon: 'globe', def: 0, sizes: [['M', 4, 3], ['L', 6, 3], ['XL', 8, 6]] },
     services: { name: 'Servis kontrolü', cat: 'Ağ', icon: 'pulse', def: 0, sizes: [['M', 4, 3], ['L', 6, 3], ['XL', 8, 6]] },
     nowplaying: { name: 'Çalıyor (müzik)', cat: 'Araçlar', icon: 'music', def: 0, sizes: [['M', 4, 3], ['L', 6, 3], ['XL', 12, 6]] },
     history:  { name: 'Geçmiş grafiği', cat: 'Sistem', icon: 'chart', def: 0, sizes: [['M', 6, 3], ['L', 8, 3], ['XL', 12, 3]],
@@ -954,6 +955,28 @@
     }
     return '<svg class="sv-sp" viewBox="0 0 100 24" preserveAspectRatio="none"><path d="' + d + '" class="sv-line"/>' + miss + '</svg>';
   }
+  // Web siteleri: ayakta mı, 24 saatlik ayakta kalma oranı, sertifika bitişine kalan gün, bu durumun ne zamandır sürdüğü
+  widgets.websites = {
+    deps: ['services'], tick: true,
+    render: function (el, opts, def) {
+      var d = S.services && S.services.data;
+      if (!d) { el.innerHTML = '<div class="title">Web siteleri</div><div class="hint">Kontrol kapalı. Sunucuda <b>SERVICES</b> ayarla: <code>Sitem=https://ornek.com</code></div>'; return; }
+      var list = d.services, up = 0, rows = '', i, max = def && def.h >= 5 ? 8 : 3, wide = def && def.w >= 6;
+      for (i = 0; i < list.length; i++) if (list[i].status !== 'down') up++;
+      // kapalılar en üstte
+      var sorted = list.slice().sort(function (a, b) { return (b.status === 'down') - (a.status === 'down'); });
+      for (i = 0; i < sorted.length && i < max; i++) {
+        var s2 = sorted[i], mins = s2.since ? (Date.now() - s2.since) / 60000 : 0, dur = mins < 1 ? 'az önce' : fmtDur(mins);
+        var state = s2.status === 'down' ? '<b class="ws-bad">kapalı · ' + dur + '</b>' : (s2.since ? 'ayakta · ' + dur : '');
+        var ssl = s2.ssl === null || s2.ssl === undefined ? '' : '<span class="ws-ssl' + (s2.ssl < 7 ? ' bad' : s2.ssl < 21 ? ' warn' : '') + '" title="sertifika">' + (s2.ssl < 0 ? 'sertifika bitti' : 'SSL ' + s2.ssl + ' g') + '</span>';
+        rows += '<div class="ws ' + s2.status + '"><i></i><span class="ws-n">' + esc(s2.name) + '</span>' + (wide ? '<span class="ws-s">' + state + '</span>' : '') + ssl +
+          '<span class="ws-u" title="son 24 saat">' + (s2.uptime24 === null || s2.uptime24 === undefined ? '—' : s2.uptime24 + '%') + '</span>' +
+          '<span class="ws-t">' + (s2.status === 'down' ? esc(s2.err || 'kapalı') : s2.ms + ' ms') + '</span></div>';
+      }
+      el.innerHTML = '<div class="title">Web siteleri · <span class="sv-h ' + (up === list.length ? 'ok' : 'bad') + '">' + up + '/' + list.length + ' ayakta</span></div><div class="wss">' + rows + '</div>';
+    }
+  };
+
   widgets.services = {
     deps: ['services'],
     render: function (el, opts, def) {

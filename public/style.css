@@ -661,3 +661,18 @@ body[data-theme="sunset"] .card { background: #2b1220; }
 .apw-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: .6vh; color: var(--dim); }
 .apw-empty b { font-size: .9rem; color: var(--fg); font-weight: 600; }
 .apw-empty small { font-size: .6rem; }
+
+/* web siteleri */
+.wss { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-around; gap: .6vh; margin-top: .4vh; }
+.ws { display: flex; align-items: center; gap: 1vh; font-size: .7rem; }
+.ws > i { width: 1.2vh; height: 1.2vh; border-radius: 50%; flex: none; background: var(--good); box-shadow: 0 0 .9vh var(--good); }
+.ws.slow > i { background: var(--warn); box-shadow: 0 0 .9vh var(--warn); }
+.ws.down > i { background: var(--bad); box-shadow: 0 0 .9vh var(--bad); }
+.ws-n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.ws-s { flex: 0 0 auto; color: var(--dim); font-size: .58rem; }
+.ws-bad { color: var(--bad); }
+.ws-ssl { flex: 0 0 auto; font-size: .56rem; padding: .2vh .8vh; border-radius: 1vh; background: rgba(255,255,255,.08); color: var(--dim); }
+.ws-ssl.warn { background: rgba(251,191,36,.2); color: var(--warn); }
+.ws-ssl.bad { background: rgba(248,113,113,.22); color: var(--bad); }
+.ws-u { flex: 0 0 auto; min-width: 5vh; text-align: right; font-variant-numeric: tabular-nums; }
+.ws-t { flex: 0 0 auto; min-width: 8vh; text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }

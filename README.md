@@ -30,6 +30,7 @@ Captured in demo mode (sample data, no real accounts). The default layout has te
 - **Per-core CPU bars, monthly calendar, achievements and an LCARS theme** (`THEME=lcars`); add the new widgets from the editor's catalog.
 - **Settings and themes**: tap the status chip (bottom right) to pick a theme per device: Default, LCARS, OLED black, Terminal, Sunset. `THEME=` sets the hub default.
 - **Approvals widget**: every pending permission request and Claude question with its details, options and waiting time (add it from the catalog).
+- **Websites widget**: up or down, 24 h uptime, SSL certificate days left and how long the state has lasted for the addresses in `SERVICES` (e.g. `Mysite=https://example.com`); uptime is kept for 7 days.
 - **History charts**: CPU, RAM, disk, temperature and network over 1 h, 6 h, 24 h or 7 days, kept across restarts.
 - **Quota pace**: a tick on each quota ring shows where an even pace would be, with a projection for the reset; resting sessions collapse into one line, and each session shows how full its context window is.
 - **Health summary**: one glance at load, disk, memory, temperature, containers and machines (warns before things break).
