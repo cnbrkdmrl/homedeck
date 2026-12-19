@@ -28,6 +28,8 @@ Captured in demo mode (sample data, no real accounts). The default layout has te
 - **Night dimming**: the screen dims on a schedule and wakes on touch; vector icons, named page bar (`PAGEBAR=dots` for dots).
 - **Permission approvals**: allow or deny Claude Code permission prompts, and answer its multiple-choice questions, from the display (opt-in, PIN to confirm).
 - **Per-core CPU bars, monthly calendar, achievements and an LCARS theme** (`THEME=lcars`); add the new widgets from the editor's catalog.
+- **Settings and themes**: tap the status chip (bottom right) to pick a theme per device: Default, LCARS, OLED black, Terminal, Sunset. `THEME=` sets the hub default.
+- **Approvals widget**: every pending permission request and Claude question with its details, options and waiting time (add it from the catalog).
 - **History charts**: CPU, RAM, disk, temperature and network over 1 h, 6 h, 24 h or 7 days, kept across restarts.
 - **Quota pace**: a tick on each quota ring shows where an even pace would be, with a projection for the reset; resting sessions collapse into one line, and each session shows how full its context window is.
 - **Health summary**: one glance at load, disk, memory, temperature, containers and machines (warns before things break).

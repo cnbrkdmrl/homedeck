@@ -96,6 +96,7 @@
                 defaults: { provider: 'all', model: 'all' } },
     sessions: { name: 'AI işleri', cat: 'AI', icon: 'bot', def: 0, sizes: [['S', 4, 3], ['L', 6, 6], ['XL', 12, 6]] },
     monthcal: { name: 'Aylık takvim', cat: 'Zaman', icon: 'calendar', def: 0, sizes: [['L', 8, 6], ['XL', 12, 6]] },
+    approvals: { name: 'Onaylar', cat: 'AI', icon: 'bot', def: 0, sizes: [['M', 6, 3], ['L', 8, 3], ['XL', 12, 6]] },
     achievements: { name: 'Rozetler', cat: 'AI', icon: 'sparkle', def: 0, sizes: [['L', 8, 3], ['XL', 12, 6]] },
     nextup:   { name: 'Sıradaki etkinlik', cat: 'Zaman', icon: 'skip', def: 1, sizes: [['S', 3, 2], ['M', 4, 3], ['L', 6, 3]] },
     worldclock: { name: 'Dünya saatleri', cat: 'Zaman', icon: 'globe', def: 1, sizes: [['S', 3, 3], ['M', 4, 3], ['L', 6, 3]],
@@ -744,6 +745,54 @@
     }
   };
 
+  // Onaylar: bekleyen tüm izin istekleri ve Claude soruları, ne için istendiği, seçenekler ve ne kadardır beklediği.
+  // Karar mantığı üstteki bildirimle ortak (apprClick); bu widget bir sayfadaysa o sayfada bildirim ayrıca çıkmaz.
+  widgets.approvals = {
+    deps: ['approvals'], tick: true,
+    render: function (el, opts, def) {
+      var A = S.approvals && S.approvals.data;
+      if (!el._apprBound) { el._apprBound = true; el.addEventListener('click', apprClick); }
+      if (!A || !A.enabled) { el._apprSig = ''; el.innerHTML = '<div class="title">Onaylar</div><div class="hint">Ekrandan onay kapalı. Sunucuda <b>EDIT_PIN</b> ve <b>AGENT_TOKENS</b> tanımlı olmalı, makinede <b>node hooks/install-hooks.mjs --approvals</b> kurulu olmalı.</div>'; return; }
+      var list = apprList();
+      var sig = list.map(function (x) { return x.id + ':' + (apprAns[x.id] || []).length; }).join(',') + '|' + def.w + 'x' + def.h;
+      if (el._apprSig !== sig) {
+        el._apprSig = sig;
+        if (!list.length) { el.innerHTML = '<div class="title">Onaylar</div><div class="apw-empty"><b>Bekleyen onay yok</b><small>Claude izin ya da cevap isteyince burada görünür.</small></div>'; return; }
+        var html = '';
+        list.forEach(function (a) {
+          var body, acts;
+          if (a.questions) {
+            var step = Math.min((apprAns[a.id] || []).length, a.questions.length - 1), q = a.questions[step], done = '';
+            (apprAns[a.id] || []).forEach(function (k, i) { done += '<span class="apw-ch">' + esc(a.questions[i].options[k].label) + '</span>'; });
+            body = '<div class="apw-q">' + (a.questions.length > 1 ? '<small>Soru ' + (step + 1) + '/' + a.questions.length + '</small>' : '') + done +
+              (q.header ? '<span class="ap-tool">' + esc(q.header) + '</span> ' : '') + '<b>' + esc(q.question) + '</b></div>';
+            acts = '<div class="apw-opts">' + q.options.map(function (o, i) {
+              return '<button data-ap="opt" data-i="' + i + '" data-id="' + a.id + '">' + esc(o.label) + (o.description ? '<small>' + esc(o.description) + '</small>' : '') + '</button>';
+            }).join('') + '</div><div class="apw-a"><button class="ap-no" data-ap="skip" data-id="' + a.id + '">Terminalde cevapla</button></div>';
+          } else {
+            body = '<div class="apw-b"><span class="ap-tool">' + esc(a.tool) + '</span>' + (a.summary ? '<code>' + esc(a.summary) + '</code>' : '<code class="dim">ayrıntı gönderilmedi</code>') + '</div>';
+            acts = '<div class="apw-a"><button class="ap-no" data-ap="deny" data-id="' + a.id + '">Reddet</button><button class="ap-yes" data-ap="allow" data-id="' + a.id + '">İzin ver · PIN</button></div>';
+          }
+          html += '<div class="apw-c" data-aid="' + a.id + '"><div class="apw-h"><b>' + Icons.ic('warn') + ' Claude ' + (a.questions ? 'soru soruyor' : 'izin istiyor') + '</b>' +
+            '<span>' + esc(a.project || '?') + (a.host ? ' · ' + esc(a.host) : '') + '</span><em class="apw-w"></em></div>' + body +
+            '<div class="ap-bar"><i></i></div><div class="apw-l"></div>' + acts + '</div>';
+        });
+        el.innerHTML = '<div class="title">Onaylar · ' + list.length + ' bekliyor</div><div class="apw-list">' + html + '</div>';
+      }
+      // saniyelik güncelleme: bekleme süresi ve kalan süre (DOM'u yeniden kurmadan)
+      var shown = apprList();
+      shown.forEach(function (a) {
+        var c = el.querySelector('[data-aid="' + a.id + '"]');
+        if (!c) return;
+        var waited = Math.max(0, (S.approvals.ts - a.since) + (Date.now() - apprRecv)) / 1000, left = apprLeft(a);
+        var w = c.querySelector('.apw-w'), l = c.querySelector('.apw-l'), bar = c.querySelector('.ap-bar i');
+        if (w) w.textContent = 'bekliyor ' + (waited < 60 ? Math.round(waited) + ' sn' : fmtDur(waited / 60));
+        if (l) l.textContent = left > 0 ? 'Süre dolunca terminaldeki pencereye döner · ' + Math.ceil(left / 1000) + ' sn' : '';
+        if (bar) bar.style.width = Math.max(0, Math.min(100, left / APPR_TTL * 100)) + '%';
+      });
+    }
+  };
+
   // Rozetler: gerçek kullanımdan kazanılan kademeli rozetler (bakır, gümüş, altın, elmas)
   widgets.achievements = {
     deps: ['achievements'],
@@ -1346,6 +1395,32 @@
     showToast.t = setTimeout(function () { toastEl.classList.remove('on'); }, 2200);
   }
 
+  // ---- tema (cihaza özel; hub'daki THEME yalnız varsayılan) ----
+  var THEMES = [
+    { id: 'default', name: 'Varsayılan', sw: ['#0b1020', '#151a3a', '#7c8cff'] },
+    { id: 'lcars', name: 'LCARS', sw: ['#000000', '#ff9966', '#cc99cc'] },
+    { id: 'oled', name: 'OLED siyah', sw: ['#000000', '#111111', '#7c8cff'] },
+    { id: 'terminal', name: 'Terminal', sw: ['#000800', '#0a2a0a', '#33ff66'] },
+    { id: 'sunset', name: 'Gün batımı', sw: ['#1a0b14', '#3a1420', '#ff7a59'] }
+  ];
+  var hubTheme = 'default';
+  function storedTheme() { try { return localStorage.getItem('hd_theme') || ''; } catch (e) { return ''; } }
+  function currentTheme() { var t = storedTheme(); return THEMES.some(function (x) { return x.id === t; }) ? t : hubTheme; }
+  function applyTheme() {
+    var t = currentTheme();
+    if (t === 'default') document.body.removeAttribute('data-theme'); else document.body.setAttribute('data-theme', t);
+    var bg = { default: '#0b1020', lcars: '#000000', oled: '#000000', terminal: '#000800', sunset: '#1a0b14' }[t] || '#0b1020';
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', bg);
+  }
+  function openSettings() {
+    var cur = currentTheme(), html = '<div class="card"><div class="ph">Ayarlar<button class="x" data-close="1">✕</button></div><div class="oc">Tema <small>(yalnız bu cihaz)</small></div><div class="og th">';
+    THEMES.forEach(function (t) {
+      html += '<button class="gi th-i' + (cur === t.id ? ' on' : '') + '" data-theme-pick="' + t.id + '"><span class="sw"><i style="background:' + t.sw[0] + '"></i><i style="background:' + t.sw[1] + '"></i><i style="background:' + t.sw[2] + '"></i></span>' + esc(t.name) + '</button>';
+    });
+    openSheet(html + '</div></div>', 'settings');
+  }
+  applyTheme();
+
   // ---- sheet (PIN, galeri, ayar, onay) ----
   function openSheet(html, mode) { sheetMode = mode; sheetEl.innerHTML = html; sheetEl.classList.add('on'); }
   function closeSheet() { sheetMode = ''; pinPurpose = 'edit'; pinTitle = 'Düzenleme PIN’i'; sheetEl.classList.remove('on'); sheetEl.innerHTML = ''; }
@@ -1388,6 +1463,8 @@
       if (pinBuf.length === 4) submitPin();
       return;
     }
+    var tp = e.target.closest('[data-theme-pick]');
+    if (tp) { try { localStorage.setItem('hd_theme', tp.getAttribute('data-theme-pick')); } catch (er) { /* kalıcı değil */ } applyTheme(); openSettings(); return; }
     var add = e.target.closest('[data-add]');
     if (add) { addWidget(add.getAttribute('data-add')); return; }
     var opt = e.target.closest('[data-opt]');
@@ -1810,9 +1887,10 @@
   document.addEventListener('pointerdown', function () {
     if (dimCfg && dimEl && dimEl.style.opacity !== '0') { dimWake = Date.now() + 45000; dimApply(); setTimeout(dimApply, 45500); }
   }, true);
+  document.getElementById('status').addEventListener('click', function () { if (!sheetMode) openSettings(); });
   fetch(api('/api/ui')).then(function (r) { return r.ok ? r.json() : {}; }).then(function (u) {
     if (u && 'dim' in u) dimCfg = u.dim;
-    if (u && u.theme && u.theme !== 'default') document.body.setAttribute('data-theme', u.theme);
+    if (u && u.theme) { hubTheme = u.theme; applyTheme(); }
     if (u && (u.pagebar === 'dots' || u.pagebar === 'names') && u.pagebar !== pagebar) { pagebar = u.pagebar; if (layout) buildDots(); }
     dimApply();
   }).catch(function () { dimApply(); });
@@ -1827,15 +1905,26 @@
     var a = S.approvals && S.approvals.data;
     return a && a.enabled && a.pending ? a.pending.filter(function (x) { return !apprGone[x.id]; }) : [];
   }
+  // Onaylar widget'ı şu an ekranda görünüyorsa üstteki bildirim çıkmaz
+  function apprWidgetVisible() {
+    for (var i = 0; i < widgetEls.length; i++) {
+      var w = widgetEls[i];
+      if (w.impl !== widgets.approvals || !w.el.isConnected) continue;
+      var r = w.el.getBoundingClientRect(), cx = r.left + r.width / 2;
+      if (r.width > 0 && cx > 0 && cx < window.innerWidth) return true;
+    }
+    return false;
+  }
   function apprLeft(a) { return a.expires - S.approvals.ts - (Date.now() - apprRecv); }
   function renderApprovals() {
     if (!apprEl) return;
-    var list = apprList();
-    var sig = list.map(function (x) { return x.id + ':' + (apprAns[x.id] || []).length; }).join(',');
+    widgetEls.forEach(function (w) { if (w.impl === widgets.approvals) renderOne(w); });
+    var list = apprList(), wv = apprWidgetVisible();
+    var sig = list.map(function (x) { return x.id + ':' + (apprAns[x.id] || []).length; }).join(',') + (wv ? '|w' : '');
     if (sig === apprSig) return;
     var fresh = list.some(function (x) { return apprSig.indexOf(x.id) < 0; });
     apprSig = sig;
-    if (!list.length) { apprEl.classList.remove('on'); apprEl.innerHTML = ''; return; }
+    if (!list.length || wv) { apprEl.classList.remove('on'); apprEl.innerHTML = ''; if (fresh && list.length) { dimWake = Date.now() + 60000; dimApply(); setTimeout(dimApply, 60500); } return; }
     var a = list[0], body, actions;
     var head = '<div class="ap-h"><b>' + Icons.ic('warn') + ' Claude ' + (a.questions ? 'soru soruyor' : 'izin istiyor') + '</b><span>' + esc(a.project || '?') + (a.host ? ' · ' + esc(a.host) : '') + '</span><em class="ap-t"></em></div>';
     if (a.questions) {
@@ -1859,6 +1948,7 @@
     if (!apprEl || !apprSig) return;
     var list = apprList();
     if (!list.length) { renderApprovals(); return; }
+    if (apprWidgetVisible() !== /\|w$/.test(apprSig)) { apprSig = ''; renderApprovals(); return; }
     var left = apprLeft(list[0]);
     if (left <= 0) { apprGone[list[0].id] = true; apprSig = ''; renderApprovals(); return; }
     var t = apprEl.querySelector('.ap-t'), bar = apprEl.querySelector('.ap-bar i');
@@ -1896,7 +1986,7 @@
     if (apprPin && Date.now() < apprPinUntil) sendDecision(id, body, apprPin);
     else askApprovePin(id, body, '');
   }
-  if (apprEl) apprEl.addEventListener('click', function (e) {
+  function apprClick(e) {
     var b = e.target.closest('[data-ap]');
     if (!b) return;
     var id = b.getAttribute('data-id'), act = b.getAttribute('data-ap');
@@ -1911,7 +2001,8 @@
       if (ans.length >= a.questions.length) decideWithPin(id, { decision: 'answer', answers: ans.slice() });
       else { apprSig = ''; renderApprovals(); }
     }
-  });
+  }
+  if (apprEl) apprEl.addEventListener('click', apprClick);
 
   loadLayout().then(function () {
     build(); resetIdle(); connect();

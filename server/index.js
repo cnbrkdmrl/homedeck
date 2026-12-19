@@ -31,7 +31,7 @@ function parseDim(spec, level) {
   const lv = Number(level);
   return { from: hm(m[1], m[2]), to: hm(m[3], m[4]), level: Math.min(1, Math.max(0.1, Number.isFinite(lv) && level !== '' && level != null ? lv : 0.35)) };
 }
-const uiConfig = { dim: parseDim(process.env.DIM, process.env.DIM_LEVEL), pagebar: process.env.PAGEBAR === 'dots' ? 'dots' : 'names', theme: ['default', 'lcars'].includes(process.env.THEME) ? process.env.THEME : 'default' };
+const uiConfig = { dim: parseDim(process.env.DIM, process.env.DIM_LEVEL), pagebar: process.env.PAGEBAR === 'dots' ? 'dots' : 'names', theme: ['default', 'lcars', 'oled', 'terminal', 'sunset'].includes(process.env.THEME) ? process.env.THEME : 'default' };
 const TOKEN = process.env.ACCESS_TOKEN || ''; // bos ise auth yok (sadece LAN/Tailscale'de kullan)
 
 const MIME = {

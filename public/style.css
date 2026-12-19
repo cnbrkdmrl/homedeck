@@ -616,3 +616,48 @@ body[data-theme="lcars"] .pg.on { background: #ff9966; color: #000; }
 .ach-b { height: .7vh; border-radius: .4vh; background: rgba(255,255,255,.1); overflow: hidden; }
 .ach-b i { display: block; height: 100%; background: var(--tc); border-radius: .4vh; }
 .ach-n { font-size: .56rem; color: var(--dim); text-align: right; margin-top: .3vh; }
+
+/* tema seçici */
+.card .oc small { color: var(--dim); font-weight: 400; }
+.og.th { display: grid; grid-template-columns: 1fr 1fr; gap: 1vh; }
+.th-i { display: flex; align-items: center; gap: 1.2vh; text-align: left; }
+.th-i .sw { display: flex; flex: 0 0 auto; border-radius: .8vh; overflow: hidden; border: 1px solid rgba(255,255,255,.25); }
+.th-i .sw i { display: block; width: 1.8vh; height: 3vh; }
+.status { cursor: pointer; }
+
+/* OLED siyah: gerçek siyah zemin, cam kartlar neredeyse görünmez */
+body[data-theme="oled"] { --bg1: #000; --bg2: #000; --card: rgba(255,255,255,0.035); --card-b: rgba(255,255,255,0.07); }
+body[data-theme="oled"] .card { background: #0a0a0a; }
+/* Terminal: yeşil fosfor, tek aralıklı yazı, köşeli */
+body[data-theme="terminal"] { --bg1: #000800; --bg2: #001400; --card: rgba(51,255,102,0.04); --card-b: rgba(51,255,102,0.3); --fg: #b6ffb6; --dim: #4fb04f; --acc: #33ff66; --good: #33ff66; --warn: #e5ff33; --hot: #ffb833; --bad: #ff5555;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+body[data-theme="terminal"] .w, body[data-theme="terminal"] .card { border-radius: .4vh; }
+body[data-theme="terminal"] .card { background: #031203; }
+body[data-theme="terminal"] .title::before { content: "> "; }
+/* Gün batımı: sıcak koyu zemin, mercan vurgu */
+body[data-theme="sunset"] { --bg1: #1a0b14; --bg2: #3a1420; --card: rgba(255,170,120,0.07); --card-b: rgba(255,170,120,0.16); --fg: #ffe9dc; --dim: #d9a79a; --acc: #ff7a59; --good: #ffd166; --warn: #ffb347; --hot: #ff7a59; --bad: #ff5d73; }
+body[data-theme="sunset"] .card { background: #2b1220; }
+
+/* Onaylar widget'ı */
+.apw-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1.2vh; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.apw-c { flex: 0 0 auto; border: 2px solid var(--warn); border-radius: 1.8vh; padding: 1.2vh 1.6vh; background: rgba(251,191,36,.07); }
+.apw-h { display: flex; align-items: baseline; gap: 1.2vh; font-size: .72rem; }
+.apw-h b { color: var(--warn); }
+.apw-h span { color: var(--dim); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apw-h em { margin-left: auto; font-style: normal; font-weight: 700; color: var(--fg); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.apw-b { display: flex; gap: 1.2vh; align-items: flex-start; margin-top: .9vh; }
+.apw-b code { min-width: 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .7rem; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.apw-q { margin-top: .9vh; font-size: .8rem; line-height: 1.35; }
+.apw-q small { display: block; color: var(--dim); font-size: .6rem; margin-bottom: .3vh; }
+.apw-q b { font-weight: 600; }
+.apw-ch { display: inline-block; background: rgba(52,211,153,.2); color: #a7f3d0; border-radius: 1vh; padding: .2vh 1vh; font-size: .58rem; margin: 0 .6vh .4vh 0; }
+.apw-l { font-size: .56rem; color: var(--dim); margin: -.6vh 0 1vh; min-height: 1.4vh; }
+.apw-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(20vh, 1fr)); gap: 1vh; margin-bottom: 1vh; }
+.apw-opts button { border: 0; border-radius: 1.4vh; min-height: 6.4vh; padding: .8vh 1.4vh; background: var(--acc); color: #0b1020; font: inherit; font-size: .76rem; font-weight: 700; text-align: left; }
+.apw-opts button small { display: block; margin-top: .3vh; font-weight: 400; font-size: .56rem; opacity: .85; }
+.apw-a { display: flex; gap: 1.2vh; }
+.apw-a button { flex: 1; border: 0; border-radius: 1.4vh; min-height: 6.4vh; font: inherit; font-size: .8rem; font-weight: 700; }
+.apw-a button:active, .apw-opts button:active { filter: brightness(1.2); }
+.apw-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: .6vh; color: var(--dim); }
+.apw-empty b { font-size: .9rem; color: var(--fg); font-weight: 600; }
+.apw-empty small { font-size: .6rem; }

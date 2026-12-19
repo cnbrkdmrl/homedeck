@@ -28,6 +28,8 @@ Demo modunda alındı (örnek veri, gerçek hesap yok). Varsayılan düzende on 
 - **Gece kısma:** ekran zamanlanmış kararır, dokununca uyanır; vektör ikonlar, adlı sayfa çubuğu (`PAGEBAR=dots` ile noktalar).
 - **Ekrandan izin onayı:** Claude Code izin isteklerini ekrandan onayla ya da reddet, seçenekli sorularını cevapla (opt-in, onay için PIN).
 - **Çekirdek başına CPU çubukları, aylık takvim, rozetler ve LCARS teması** (`THEME=lcars`); yeni widget'ları düzenleyicinin kataloğundan ekle.
+- **Ayarlar ve temalar:** sağ alttaki durum çipine dokunup cihaz başına tema seç: Varsayılan, LCARS, OLED siyah, Terminal, Gün batımı. `THEME=` hub varsayılanını belirler.
+- **Onaylar widget'ı:** bekleyen tüm izin istekleri ve Claude soruları; ayrıntı, seçenekler ve bekleme süresiyle (katalogdan ekle).
 - **Geçmiş grafikleri:** CPU, RAM, disk, sıcaklık ve ağ; 1 saat, 6 saat, 24 saat ya da 7 gün, yeniden başlatmada kaybolmaz.
 - **Kota hızı:** kota halkasında eşit hız işareti ve sıfırlanma tahmini; dinlenen oturumlar tek satırda toplanır, her oturumda bağlam doluluğu görünür.
 - **Sağlık özeti:** yük, disk, bellek, sıcaklık, konteyner ve makine durumu tek bakışta.
